@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  chatbot:
+    build: .
+    container_name: chatbotP
+    env_file: .env
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./.wwebjs_auth:/app/.wwebjs_auth
+      - ./citas.json:/app/citas.json
+      - ./.env:/app/.env
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium

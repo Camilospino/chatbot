@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Chatbot Panel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .app { display: flex; flex: 1; height: 100%; }
+    /* Sidebar */
+    .sidebar {
+      width: 380px;
+      background: #fff;
+      border-right: 1px solid #e0e0e0;
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-header {
+      background: #f0f2f5;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    .sidebar-header h2 { font-size: 16px; font-weight: 600; color: #111; }
+    .bot-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #555;
+    }
+    .bot-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; }
+    .bot-status .dot.ready { background: #34c759; }
+    .chat-list { flex: 1; overflow-y: auto; }
+    .chat-item {
+      display: flex;
+      align-items: center;
+      padding: 12px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid #f0f0f0;
+      transition: background 0.15s;
+    }
+    .chat-item:hover, .chat-item.active { background: #f5f6f6; }
+    .chat-avatar {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      background: #dfe5e7;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; color: #54656f;
+      margin-right: 12px;
+      flex-shrink: 0;
+    }
+    .chat-info { flex: 1; min-width: 0; }
+    .chat-info-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 4px;
+    }
+    .chat-name { font-weight: 600; font-size: 15px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-time { font-size: 12px; color: #8696a0; }
+    .chat-preview {
+      font-size: 13px; color: #667781;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .unread-count {
+      background: #25d366; color: #fff; font-size: 11px;
+      min-width: 18px; height: 18px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin-left: 8px;
+    }
+    /* Main chat area */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #efeae2 url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d1d7db' fill-opacity='0.4'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    }
+    .chat-area-header {
+      background: #f0f2f5;
+      padding: 10px 16px;
+      display: flex; align-items: center;
+      border-bottom: 1px solid #d1d7db;
+      min-height: 60px;
+    }
+    .chat-area-header .avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: #dfe5e7; display: flex; align-items: center; justify-content: center;
+      font-size: 16px; color: #54656f; margin-right: 12px;
+    }
+    .chat-area-header .info { flex: 1; }
+    .chat-area-header .name { font-weight: 600; font-size: 15px; color: #111; }
+    .chat-area-header .sub { font-size: 13px; color: #667781; }
+    .messages-container {
+      flex: 1; overflow-y: auto; padding: 20px 60px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .msg-bubble {
+      max-width: 60%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px; line-height: 1.4;
+      position: relative;
+      word-break: break-word;
+      box-shadow: 0 1px 0.5px rgba(0,0,0,0.1);
+    }
+    .msg-incoming {
+      align-self: flex-start;
+      background: #fff;
+      border-top-left-radius: 2px;
+    }
+    .msg-outgoing {
+      align-self: flex-end;
+      background: #d9fdd3;
+      border-top-right-radius: 2px;
+    }
+    .msg-meta { font-size: 11px; color: #8696a0; margin-top: 4px; text-align: right; }
+    .msg-label {
+      font-size: 10px; font-weight: 600; text-transform: uppercase;
+      color: #8696a0; margin-bottom: 2px; letter-spacing: 0.3px;
+    }
+    .msg-manual .msg-label { color: #25d366; }
+    .msg-pending { background: #fff3cd !important; border: 1px solid #ffc107; }
+    .mode-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-left: 10px;
+    }
+    .mode-ia { background: #d9fdd3; color: #1f8a3a; }
+    .mode-humano { background: #fff2f0; color: #ff3b30; }
+    .chat-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn-mode {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-mode-ia {
+      background: #d9fdd3;
+      color: #1f8a3a;
+    }
+    .btn-mode-ia:hover, .btn-mode-ia.active {
+      background: #1f8a3a;
+      color: #fff;
+    }
+    .btn-mode-humano {
+      background: #fff2f0;
+      color: #ff3b30;
+    }
+    .btn-mode-humano:hover, .btn-mode-humano.active {
+      background: #ff3b30;
+      color: #fff;
+    }
+    .message-input-container {
+      display: flex;
+      padding: 10px 16px;
+      background: #f0f2f5;
+      border-top: 1px solid #d1d7db;
+      gap: 10px;
+    }
+    .message-input {
+      flex: 1;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 20px;
+      font-size: 14px;
+      outline: none;
+    }
+    .btn-send {
+      padding: 10px 20px;
+      background: #25d366;
+      color: white;
+      border: none;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-send:hover { background: #128c7e; }
+    .btn-send:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .empty-chat {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: #667781; gap: 12px;
+    }
+    .empty-chat svg { width: 80px; height: 80px; opacity: 0.4; }
+    /* QR screen overlay */
+    .qr-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000; flex-direction: column; gap: 16px;
+    }
+    .qr-overlay.hidden { display: none !important; }
+    .qr-overlay h2 { color: #fff; font-size: 24px; }
+    .qr-overlay p { color: #ccc; font-size: 15px; text-align: center; max-width: 400px; }
+    .qr-overlay img { border: 6px solid #fff; border-radius: 16px; max-width: 320px; }
+    .qr-hint { color: #999; font-size: 13px; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        left: -380px;
+        top: 0;
+        height: 100vh;
+        z-index: 999;
+        transition: left 0.3s ease;
+        width: 320px;
+      }
+      .sidebar.open {
+        left: 0;
+        box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+      }
+      .chat-area {
+        width: 100%;
+      }
+      .chat-area-header {
+        padding: 12px 16px;
+      }
+      .chat-area-header .avatar {
+        width: 36px; height: 36px;
+        font-size: 14px;
+      }
+      .chat-area-header .name { font-size: 14px; }
+      .chat-area-header .sub { font-size: 12px; }
+      .messages-container {
+        padding: 12px 16px;
+      }
+      .msg-bubble {
+        max-width: 75%;
+        font-size: 13px;
+        padding: 6px 10px;
+      }
+      .chat-avatar {
+        width: 40px; height: 40px;
+        font-size: 16px;
+        margin-right: 10px;
+      }
+      .chat-name { font-size: 14px; }
+      .chat-preview { font-size: 12px; }
+      .chat-time { font-size: 11px; }
+      .sidebar-header {
+        padding: 12px 16px;
+      }
+      .sidebar-header h2 { font-size: 15px; }
+      .bot-status { font-size: 12px; }
+      .qr-overlay img {
+        max-width: 280px;
+        border-width: 4px;
+        border-radius: 12px;
+      }
+      .qr-overlay h2 { font-size: 20px; }
+      .qr-overlay p { font-size: 14px; }
+    }
+
+    @media (max-width: 480px) {
+      .sidebar {
+        width: 280px;
+        left: -280px;
+      }
+      .sidebar.open {
+        left: 0;
+      }
+      .chat-area-header {
+        padding: 10px 12px;
+        min-height: 56px;
+      }
+      .chat-area-header .avatar {
+        width: 32px; height: 32px;
+        font-size: 12px;
+        margin-right: 8px;
+      }
+      .chat-area-header .name { font-size: 13px; }
+      .chat-area-header .sub { font-size: 11px; }
+      .messages-container {
+        padding: 8px 12px;
+        gap: 4px;
+      }
+      .msg-bubble {
+        max-width: 85%;
+        font-size: 12px;
+        padding: 5px 8px;
+      }
+      .msg-meta { font-size: 10px; }
+      .msg-label { font-size: 9px; }
+      .chat-avatar {
+        width: 36px; height: 36px;
+        font-size: 14px;
+        margin-right: 8px;
+      }
+      .chat-name { font-size: 13px; }
+      .chat-preview { font-size: 11px; }
+      .chat-time { font-size: 10px; }
+      .unread-count {
+        min-width: 16px; height: 16px;
+        font-size: 10px;
+        margin-left: 6px;
+      }
+      .sidebar-header {
+        padding: 10px 12px;
+      }
+      .sidebar-header h2 { font-size: 14px; }
+      .bot-status { font-size: 11px; }
+      .qr-overlay img {
+        max-width: 240px;
+        border-width: 3px;
+        border-radius: 10px;
+      }
+      .qr-overlay h2 { font-size: 18px; }
+      .qr-overlay p { font-size: 13px; }
+      .qr-hint { font-size: 12px; }
+    }
+
+    /* Botón menú móvil */
+    .mobile-menu-btn {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 1001;
+      background: #25d366;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 48px;
+      height: 48px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      font-size: 20px;
+      align-items: center;
+      justify-content: center;
+    }
+    .mobile-menu-btn:hover {
+      background: #128c7e;
+    }
+
+    @media (max-width: 768px) {
+      .mobile-menu-btn {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="qr-overlay" class="qr-overlay">
+    <h2>Escanea el QR para conectar</h2>
+    <p>Abre WhatsApp en tu celular: Ajustes &gt; Dispositivos vinculados &gt; Vincular un dispositivo</p>
+    <img id="qr-img" src="/qr.png" alt="QR WhatsApp" />
+    <p class="qr-hint">Esperando conexion...</p>
+  </div>
+
+  <button class="mobile-menu-btn" id="menu-btn">☰</button>
+  
+  <div class="app">
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <h2>Conversaciones</h2>
+        <div class="bot-status">
+          <span class="dot" id="bot-dot"></span>
+          <span id="bot-status-text">Desconectado</span>
+        </div>
+      </div>
+      <div id="chat-list" class="chat-list"></div>
+    </div>
+
+    <div class="chat-area">
+      <div class="chat-area-header" id="chat-header">
+        <div class="avatar">WA</div>
+        <div class="info">
+          <div class="name">Selecciona una conversacion</div>
+          <div class="sub">Haz clic en un chat del panel izquierdo</div>
+        </div>
+        <div class="chat-controls" id="chat-controls">
+          <span id="mode-indicator" class="mode-indicator mode-ia">🤖 IA</span>
+          <button class="btn-mode btn-mode-ia active" id="btn-ia" onclick="setChatMode('ia')">IA</button>
+          <button class="btn-mode btn-mode-humano" id="btn-humano" onclick="setChatMode('humano')">Humano</button>
+        </div>
+      </div>
+      <div id="messages-container" class="messages-container">
+        <div class="empty-chat">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>
+          <span>Selecciona una conversacion para ver los mensajes</span>
+        </div>
+      </div>
+      <div class="message-input-container" id="message-input-container">
+        <input type="text" class="message-input" id="message-input" placeholder="Selecciona un chat para enviar mensajes..." disabled onkeypress="if(event.key==='Enter')sendManualMessage()">
+        <button class="btn-send" id="btn-send" onclick="sendManualMessage()" disabled>Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const qrOverlay = document.getElementById('qr-overlay');
+    const qrImg = document.getElementById('qr-img');
+    const chatList = document.getElementById('chat-list');
+    const messagesContainer = document.getElementById('messages-container');
+    const chatHeader = document.getElementById('chat-header');
+    const botDot = document.getElementById('bot-dot');
+    const botStatusText = document.getElementById('bot-status-text');
+    const sidebar = document.getElementById('sidebar');
+    const menuBtn = document.getElementById('menu-btn');
+    const conversations = {};
+    let selectedChat = null;
+    let botReady = false;
+    let currentChatMode = 'ia';
+
+    // Referencias a elementos del DOM
+    const chatControls = document.getElementById('chat-controls');
+    const messageInputContainer = document.getElementById('message-input-container');
+    const messageInput = document.getElementById('message-input');
+    const modeIndicator = document.getElementById('mode-indicator');
+    const btnIa = document.getElementById('btn-ia');
+    const btnHumano = document.getElementById('btn-humano');
+
+    // Mobile menu toggle
+    menuBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+    });
+
+    // Close sidebar when clicking outside on mobile
+    document.addEventListener('click', (e) => {
+      if (window.innerWidth <= 768 && 
+          !sidebar.contains(e.target) && 
+          !menuBtn.contains(e.target) && 
+          sidebar.classList.contains('open')) {
+        sidebar.classList.remove('open');
+      }
+    });
+
+    // Close sidebar when selecting a chat on mobile
+    function selectChat(phone) {
+      selectedChat = phone;
+      if (conversations[phone]) {
+        conversations[phone].unread = 0;
+      }
+      
+      // Actualizar modo actual
+      currentChatMode = conversations[phone]?.mode || 'ia';
+      updateModeButtons();
+      
+      // Habilitar input de mensajes
+      messageInput.disabled = false;
+      document.getElementById('btn-send').disabled = false;
+      updateMessagePlaceholder();
+      
+      renderChatList();
+      renderMessages(phone);
+      
+      // Close sidebar on mobile after selection
+      if (window.innerWidth <= 768) {
+        sidebar.classList.remove('open');
+      }
+    }
+
+    // Actualizar placeholder según modo
+    function updateMessagePlaceholder() {
+      if (!selectedChat) {
+        messageInput.placeholder = 'Selecciona un chat para enviar mensajes...';
+        messageInput.disabled = true;
+        document.getElementById('btn-send').disabled = true;
+      } else if (currentChatMode === 'ia') {
+        messageInput.placeholder = 'Modo IA activo - El bot responde automáticamente';
+      } else {
+        messageInput.placeholder = 'Escribe tu respuesta manual...';
+      }
+    }
+
+    // Cambiar modo de chat (ia/humano)
+    async function setChatMode(mode) {
+      if (!selectedChat) return;
+      
+      try {
+        const response = await fetch('/chat-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: selectedChat, mode })
+        });
+        
+        if (response.ok) {
+          currentChatMode = mode;
+          if (conversations[selectedChat]) {
+            conversations[selectedChat].mode = mode;
+          }
+          updateModeButtons();
+          console.log(`Modo cambiado a: ${mode}`);
+        } else {
+          console.error('Error cambiando modo:', await response.text());
+        }
+      } catch (err) {
+        console.error('Error:', err);
+      }
+    }
+
+    // Actualizar botones de modo visualmente
+    function updateModeButtons() {
+      if (currentChatMode === 'ia') {
+        btnIa.classList.add('active');
+        btnHumano.classList.remove('active');
+        modeIndicator.textContent = '🤖 IA';
+        modeIndicator.className = 'mode-indicator mode-ia';
+      } else {
+        btnIa.classList.remove('active');
+        btnHumano.classList.add('active');
+        modeIndicator.textContent = '👤 Humano';
+        modeIndicator.className = 'mode-indicator mode-humano';
+      }
+      updateMessagePlaceholder();
+    }
+
+    // Enviar mensaje manual
+    async function sendManualMessage() {
+      if (!selectedChat || !messageInput.value.trim()) return;
+      
+      const message = messageInput.value.trim();
+      
+      try {
+        const response = await fetch('/send-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: selectedChat, message })
+        });
+        
+        if (response.ok) {
+          messageInput.value = '';
+          // El mensaje se agregará automáticamente por el evento socket.io
+        } else {
+          alert('Error enviando mensaje: ' + await response.text());
+        }
+      } catch (err) {
+        console.error('Error enviando mensaje:', err);
+        alert('Error de conexión al enviar mensaje');
+      }
+    }
+
+    socket.on('connect', () => {
+      botStatusText.textContent = botReady ? 'Bot listo' : 'Esperando QR';
+      // Consultar estado actual del bot al reconectar
+      fetch('/bot-state')
+        .then(r => r.json())
+        .then(data => {
+          // Restaurar conversaciones
+          if (data.conversations) {
+            Object.keys(data.conversations).forEach(phone => {
+              conversations[phone] = data.conversations[phone];
+            });
+            renderChatList();
+          }
+          // Actualizar estado del bot
+          if (data.state) {
+            if (data.state.ready) {
+              botReady = true;
+              botDot.classList.add('ready');
+              botStatusText.textContent = 'Bot listo';
+              qrOverlay.classList.add('hidden');
+            } else if (data.state.disconnected) {
+              botReady = false;
+              botDot.classList.remove('ready');
+              botStatusText.textContent = 'Desconectado - Escanea QR';
+              qrOverlay.classList.remove('hidden');
+            }
+          }
+        })
+        .catch(err => console.error('Error obteniendo estado:', err));
+    });
+
+    socket.on('qr', (qr) => {
+      qrImg.src = qr;
+      qrOverlay.classList.remove('hidden');
+      botReady = false;
+    });
+
+    socket.on('bot-ready', () => {
+      botReady = true;
+      botDot.classList.add('ready');
+      botStatusText.textContent = 'Bot listo';
+      qrOverlay.classList.add('hidden');
+    });
+
+    socket.on('bot-disconnected', () => {
+      botReady = false;
+      botDot.classList.remove('ready');
+      botStatusText.textContent = 'Desconectado';
+      qrOverlay.classList.remove('hidden');
+      alert('El bot se ha desconectado. Escanea el QR nuevamente para reconectar.');
+    });
+
+    socket.on('message', (data) => {
+      const { from, text, type, time, mode, manual } = data;
+      if (!conversations[from]) {
+        conversations[from] = { phone: from, messages: [], unread: 0, mode: mode || 'ia' };
+      }
+      conversations[from].messages.push({ text, type, time, manual });
+      if (selectedChat !== from) {
+        conversations[from].unread++;
+      }
+      renderChatList();
+      if (selectedChat === from) {
+        renderMessages(from);
+      }
+    });
+
+    // Escuchar cambios de modo desde el servidor
+    socket.on('chat-mode-changed', (data) => {
+      const { phone, mode } = data;
+      if (conversations[phone]) {
+        conversations[phone].mode = mode;
+      }
+      if (selectedChat === phone) {
+        currentChatMode = mode;
+        updateModeButtons();
+      }
+      renderChatList();
+    });
+
+    // Notificación de mensaje pendiente en modo humano
+    socket.on('pending-human-response', (data) => {
+      const { from, text } = data;
+      if (conversations[from]) {
+        conversations[from].pendingHuman = true;
+      }
+      renderChatList();
+      
+      // Mostrar notificación si no es el chat seleccionado
+      if (selectedChat !== from) {
+        console.log(`Mensaje pendiente de ${from}: ${text}`);
+      }
+    });
+
+    function renderChatList() {
+      chatList.innerHTML = '';
+      const phones = Object.keys(conversations).sort((a, b) => {
+        const ma = conversations[a].messages;
+        const mb = conversations[b].messages;
+        return mb[mb.length - 1].time - ma[ma.length - 1].time;
+      });
+
+      if (phones.length === 0) {
+        chatList.innerHTML = '<div style="padding:40px;text-align:center;color:#8696a0;font-size:14px;">Esperando mensajes...</div>';
+        return;
+      }
+
+      phones.forEach(phone => {
+        const conv = conversations[phone];
+        const last = conv.messages[conv.messages.length - 1];
+        const isActive = selectedChat === phone;
+
+        const item = document.createElement('div');
+        item.className = 'chat-item' + (isActive ? ' active' : '');
+        item.onclick = () => selectChat(phone);
+
+        const avatar = document.createElement('div');
+        avatar.className = 'chat-avatar';
+        avatar.textContent = phone.replace('@c.us', '').slice(-2);
+
+        const info = document.createElement('div');
+        info.className = 'chat-info';
+
+        const row = document.createElement('div');
+        row.className = 'chat-info-row';
+
+        const name = document.createElement('div');
+        name.className = 'chat-name';
+        name.textContent = phone.replace('@c.us', '');
+
+        const time = document.createElement('div');
+        time.className = 'chat-time';
+        time.textContent = new Date(last.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        row.appendChild(name);
+        row.appendChild(time);
+        info.appendChild(row);
+
+        const previewRow = document.createElement('div');
+        previewRow.className = 'chat-info-row';
+        const preview = document.createElement('div');
+        preview.className = 'chat-preview';
+        const prefix = last.type === 'incoming' ? '' : 'Tu: ';
+        const modeIndicator = conv.mode === 'humano' ? '👤 ' : '🤖 ';
+        preview.textContent = modeIndicator + prefix + last.text;
+        previewRow.appendChild(preview);
+
+        if (conv.unread > 0 && !isActive) {
+          const badge = document.createElement('div');
+          badge.className = 'unread-count';
+          badge.textContent = conv.unread;
+          previewRow.appendChild(badge);
+        }
+
+        info.appendChild(previewRow);
+        item.appendChild(avatar);
+        item.appendChild(info);
+        chatList.appendChild(item);
+      });
+    }
+
+    
+    function renderMessages(phone) {
+      if (!phone || !conversations[phone]) return;
+
+      const conv = conversations[phone];
+      chatHeader.innerHTML = '';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+      avatar.textContent = phone.replace('@c.us', '').slice(-2);
+
+      const info = document.createElement('div');
+      info.className = 'info';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = phone.replace('@c.us', '');
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        const modeText = conv.mode === 'humano' ? '👤 Modo Humano' : '🤖 Modo IA';
+        sub.textContent = modeText + ' • ' + conv.messages.length + ' mensajes';
+        info.appendChild(name);
+        info.appendChild(sub);
+
+      chatHeader.appendChild(avatar);
+      chatHeader.appendChild(info);
+
+      messagesContainer.innerHTML = '';
+      conv.messages.forEach(m => {
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble ' + (m.type === 'incoming' ? 'msg-incoming' : 'msg-outgoing');
+        if (m.manual) bubble.classList.add('msg-manual');
+        
+        const label = document.createElement('div');
+        label.className = 'msg-label';
+        if (m.type === 'incoming') {
+          label.textContent = 'Recibido';
+        } else if (m.manual) {
+          label.textContent = '👤 Humano';
+        } else {
+          label.textContent = '🤖 Bot';
+        }
+        
+        const text = document.createElement('div');
+        text.textContent = m.text;
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        meta.textContent = new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        bubble.appendChild(label);
+        bubble.appendChild(text);
+        bubble.appendChild(meta);
+        messagesContainer.appendChild(bubble);
+      });
+
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    // Auto-refresh del QR cada 50 segundos (el QR de WhatsApp expira cada 60s)
+    setInterval(() => {
+      if (!botReady) {
+        qrImg.src = '/qr.png?t=' + Date.now();
+      }
+    }, 50000);
+
+    // Consultar estado inicial al cargar la página
+    fetch('/bot-state')
+      .then(r => r.json())
+      .then(data => {
+        if (data.conversations) {
+          Object.keys(data.conversations).forEach(phone => {
+            conversations[phone] = data.conversations[phone];
+          });
+          renderChatList();
+        }
+        if (data.state) {
+          if (data.state.ready) {
+            botReady = true;
+            botDot.classList.add('ready');
+            botStatusText.textContent = 'Bot listo';
+            qrOverlay.classList.add('hidden');
+          } else {
+            botStatusText.textContent = data.state.disconnected ? 'Desconectado' : 'Esperando QR';
+          }
+        }
+      })
+      .catch(err => console.error('Error obteniendo estado inicial:', err));
+
+    renderChatList();
+  </script>
+</body>
+</html>
